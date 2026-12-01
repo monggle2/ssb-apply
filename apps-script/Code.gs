@@ -158,7 +158,7 @@ function readPrograms_() {
       id: String(r[0]), name: str_(r[1]), module: str_(r[2]) === 'loan' ? 'loan' : 'online',
       start: str_(r[3]), end: str_(r[4]), endTime: cfg.endTime || '', code: str_(r[5]), open: r[6] === true || r[6] === 'Y' || r[6] === 'TRUE',
       demo: r[7] === true || r[7] === 'Y' || r[7] === 'TRUE', notice: str_(r[8]),
-      items: cfg.items || {}, qs: cfg.qs || {}, rules: cfg.rules || {}, custom: cfg.custom || [], sel: cfg.sel || { n: '', m: '' },
+      items: cfg.items || {}, qs: cfg.qs || {}, rules: cfg.rules || {}, custom: cfg.custom || [], sel: cfg.sel || { n: '', m: '' }, flow: cfg.flow || {},
       updatedAt: r[10] instanceof Date ? r[10].getTime() : (Number(r[10]) || 0), updatedBy: str_(r[11])
     };
   });
@@ -204,7 +204,7 @@ function doGet(e) {
     if (!p || !p.open) return out_({ ok: false, error: '접수 중인 사업이 아닙니다.' });
     if (!inPeriod_(p)) return out_({ ok: false, error: '모집 기간이 아닙니다(' + (p.start || '') + ' ~ ' + (p.end || '') + (p.endTime ? ' ' + p.endTime : '') + ').' });
     const sections = withConsent_(effItems(p)).map(s => ({ sec: s.sec, title: s.title, items: s.items.filter(i => i.on).map(i => ({ key: i.key, label: i.label, req: i.req, help: i.help, anyOf: !!i.anyOf, fields: i.fields })) })).filter(s => s.items.length);
-    return out_({ ok: true, program: { id: p.id, name: p.name, module: p.module, start: p.start, end: p.end, endTime: p.endTime, notice: p.notice, demo: p.demo, hasCode: !!p.code, sections } });
+    return out_({ ok: true, program: { id: p.id, name: p.name, module: p.module, start: p.start, end: p.end, endTime: p.endTime, notice: p.notice, demo: p.demo, hasCode: !!p.code, flow: cleanFlow_(p.flow), sections } });
   }
   if (q.api === 'bizcheck') {
     const p = readPrograms_().find(x => x.id === q.pid);
@@ -235,6 +235,7 @@ function doPost(e) {
     const p = readPrograms_().find(x => x.id === b.pid);
     if (!p || !p.open) return out_({ ok: false, error: '접수 중인 사업이 아닙니다.' });
     if (!inPeriod_(p)) return out_({ ok: false, error: '모집 기간이 아닙니다.' });
+    if ((p.flow || {}).mode === 'pdf') return out_({ ok: false, error: '이 사업은 신청서 PDF를 저장한 뒤 안내된 신청 페이지에서 제출합니다.' });
     if (p.code && String(b.code || '').trim().toUpperCase() !== p.code.trim().toUpperCase()) return out_({ ok: false, error: '신청 코드가 맞지 않습니다. 공고문의 신청 코드를 확인해 주세요.', field: 'code' });
     const sid = String(b.sid || '').replace(/[^\w\-]/g, '').slice(0, 40);
 
@@ -399,12 +400,20 @@ function adminSetFormUrl(url) {
   return true;
 }
 
+/* 신청 방식: submit(이 시스템 제출) / pdf(신청서 PDF 저장 후 외부 신청 페이지 제출, 서버 저장 없음) */
+function cleanFlow_(f) {
+  f = f || {};
+  const url = String(f.extUrl || '').trim();
+  return { mode: f.mode === 'pdf' ? 'pdf' : 'submit', extUrl: /^https:\/\//.test(url) ? url.slice(0, 500) : '',
+    check: String(f.check || '').slice(0, 5000), docs: String(f.docs || '').slice(0, 3000) };
+}
 function adminSaveProgram(p) {
   const me = requireStaff_();
   if (!p || !p.id || !String(p.name || '').trim()) throw new Error('사업 이름이 필요합니다.');
+  if (p.flow && p.flow.mode === 'pdf' && !cleanFlow_(p.flow).extUrl) throw new Error('외부 신청 페이지 주소(https://…)가 필요합니다.');
   const sh = sheet_(SH.P);
   const row = [p.id, p.name, p.module === 'loan' ? 'loan' : 'online', p.start || '', p.end || '', p.code || '', p.open ? 'Y' : 'N', p.demo ? 'Y' : 'N', p.notice || '',
-    JSON.stringify({ items: p.items || {}, qs: p.qs || {}, rules: p.rules || {}, endTime: p.endTime || '', custom: cleanCustom_(p.custom), sel: p.sel || { n: '', m: '' } }), new Date(), me];
+    JSON.stringify({ items: p.items || {}, qs: p.qs || {}, rules: p.rules || {}, endTime: p.endTime || '', custom: cleanCustom_(p.custom), sel: p.sel || { n: '', m: '' }, flow: cleanFlow_(p.flow) }), new Date(), me];
   const ids = colVals_(sh, 1);
   const i = ids.indexOf(p.id);
   sh.getRange(1, 4, sh.getMaxRows(), 2).setNumberFormat('@'); // 날짜를 글자로 보관

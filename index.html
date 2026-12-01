@@ -191,6 +191,33 @@ details summary{cursor:pointer;color:var(--accent);font-size:13.5px}
 .rtab td{vertical-align:middle}.rtab select{min-width:90px}
 .allagree{font-weight:700;border-top:1px solid var(--line);padding-top:10px}
 
+
+.notice.ok{background:var(--ok-soft)}
+.steps{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0;font-size:12px}
+.steps li{padding:3px 10px;border-radius:999px;background:var(--sunk);color:var(--muted)}
+.steps li.on{background:var(--accent);color:#fff;font-weight:600}
+.dtools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dtools .switch{font-size:13px}
+.doclist,.howto{margin:0;padding-left:20px;display:grid;gap:3px;font-size:14px}
+#print-area{display:none}
+@media print{
+ @page{size:A4;margin:14mm 12mm}
+ body>*:not(#print-area){display:none!important}
+ body{background:#fff!important}
+ #print-area{display:block!important;color:#000;font-family:'Noto Sans KR',sans-serif;font-size:10pt;line-height:1.5;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ #print-area h1{font-size:17pt;text-align:center;margin:0 0 4px}
+ #print-area .meta{text-align:right;font-size:9pt;color:#444;margin-bottom:8px}
+ #print-area h2{font-size:11.5pt;margin:14px 0 4px;color:#1F3A68;break-after:avoid;page-break-after:avoid}
+ #print-area table{width:100%;border-collapse:collapse}
+ #print-area tr{page-break-inside:avoid}
+ #print-area th,#print-area td{border:1px solid #888;padding:4px 6px;vertical-align:top;text-align:left}
+ #print-area th{width:32%;background:#f0f3f8;font-weight:600}
+ #print-area table.in{margin:2px 0}
+ #print-area table.in th{width:auto;background:#f7f7f7}
+ #print-area .pre{white-space:pre-wrap}
+ #print-area .fl{color:#444;font-weight:600;margin-right:4px}
+ #print-area .wm{border:2px solid #c00;color:#c00;text-align:center;font-weight:700;padding:4px;margin-bottom:8px}
+}
 </style>
 </head>
 <body>
@@ -203,6 +230,7 @@ details summary{cursor:pointer;color:var(--accent);font-size:13.5px}
   <section class="view" id="view-apply"><div class="panel empty">불러오는 중입니다.</div></section>
 </main>
 <div class="toast" id="toast" role="status" hidden></div>
+<div id="print-area"></div>
 <script src="config.js"></script>
 <script>
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -222,18 +250,18 @@ const API=(window.API_URL||'').trim();
 const OK_EXT=['pdf','jpg','jpeg','png','gif','webp','hwp','hwpx','doc','docx','xls','xlsx'];
 const ACCEPT='.pdf,.jpg,.jpeg,.png,.gif,.webp,.hwp,.hwpx,.doc,.docx,.xls,.xlsx';
 const MAX_FILE=10*1024*1024,MAX_TOTAL=25*1024*1024;
-const S={program:null,form:{},files:{},submitted:null,applyErr:{},code:'',sid:'',restored:false};
+const S={program:null,form:{},files:{},submitted:null,applyErr:{},code:'',sid:'',restored:false,check:{type:'',ans:{}},stage:'form',shared:false};
 const newSid=()=>(window.crypto&&crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)).replace(/[^\w\-]/g,'');
 function brnOk(b){if(b.length!==10)return false;const w=[1,3,7,1,3,7,1,3,5];let s=0;for(let i=0;i<9;i++)s+=+b[i]*w[i];s+=Math.floor(+b[8]*5/10);return (10-s%10)%10===+b[9]}
 /* 작성 중 임시 저장(이 브라우저에만, 7일): 첨부 파일·생년월일은 저장하지 않음 */
 const DKEY=()=>'ssb-draft-'+(S.program?S.program.id:'');
 function stripDraft(f){const o=clone(f||{});delete o.birth;((S.program||{}).sections||[]).forEach(sc=>sc.items.forEach(it=>it.fields.forEach(fd=>{if(fd.t==='file'&&o[it.key])delete o[it.key][fd.k]})));return o}
 let draftT=null;
-function saveDraft(){if(!S.program||S.submitted)return;clearTimeout(draftT);draftT=setTimeout(()=>{try{localStorage.setItem(DKEY(),JSON.stringify({form:stripDraft(S.form),code:S.code||'',sid:S.sid,at:Date.now()}))}catch(e){}},700)}
-function loadDraft(){try{const d=JSON.parse(localStorage.getItem(DKEY())||'null');if(d&&Date.now()-d.at<7*864e5){if(d.form&&Object.keys(d.form).length){S.form=d.form;S.code=d.code||'';S.restored=true}S.sid=d.sid||''}else localStorage.removeItem(DKEY())}catch(e){}if(!S.sid)S.sid=newSid()}
-function clearDraft(){try{localStorage.removeItem(DKEY())}catch(e){}}
+function saveDraft(){if(!S.program||S.submitted||S.shared)return;clearTimeout(draftT);draftT=setTimeout(()=>{try{if(S.shared)return;localStorage.setItem(DKEY(),JSON.stringify({form:stripDraft(S.form),code:S.code||'',sid:S.sid,check:S.check,at:Date.now()}))}catch(e){}},700)}
+function loadDraft(){try{const d=JSON.parse(localStorage.getItem(DKEY())||'null');if(d&&Date.now()-d.at<7*864e5){if(d.form&&Object.keys(d.form).length){S.form=d.form;S.code=d.code||'';S.restored=true}if(d.check&&d.check.ans)S.check=d.check;S.sid=d.sid||''}else localStorage.removeItem(DKEY())}catch(e){}if(!S.sid)S.sid=newSid()}
+function clearDraft(){clearTimeout(draftT);try{localStorage.removeItem(DKEY())}catch(e){}}
 document.addEventListener('input',saveDraft);document.addEventListener('change',saveDraft);
-document.addEventListener('click',e=>{if(e.target&&e.target.id==='a-clear'){clearDraft();S.form={};S.files={};S.code='';S.restored=false;S.sid=newSid();S.applyErr={};renderApply()}});
+document.addEventListener('click',e=>{if(e.target&&e.target.id==='a-clear'){clearDraft();S.form={};S.files={};S.code='';S.restored=false;S.sid=newSid();S.applyErr={};S.check={type:'',ans:{}};S.stage=hasCheck()?'check':'form';renderApply()}});
 const $=s=>document.querySelector(s);
 async function api(q){const r=await fetch(API+'?'+new URLSearchParams(q));if(!r.ok)throw new Error('서버 응답 '+r.status);return r.json()}
 function msg(html){$('#view-apply').innerHTML=`<div class="panel empty">${html}</div>`}
@@ -250,7 +278,7 @@ async function boot(){
       return}
     const r=await api({api:'config',pid});
     if(!r.ok){msg(esc(r.error||'사업 정보를 불러오지 못했습니다.')+'<div style="margin-top:12px"><a href="./">접수 중인 사업 보기</a></div>');return}
-    S.program=r.program;document.title=r.program.name+' 신청서';loadDraft();renderApply();
+    S.program=r.program;document.title=r.program.name+' 신청서';initFlow();renderApply();
   }catch(e){msg('접수 서버에 연결하지 못했습니다. 잠시 후 다시 열어 주세요.<br><span class="muted sm">'+esc(e.message)+'</span>')}
 }
 function readB64(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]||'');fr.onerror=()=>rej(fr.error);fr.readAsDataURL(file)})}
@@ -259,6 +287,7 @@ async function submitApply(secs){
   if(submitting)return;
   S.applyErr=validate(secs);
   if(Object.keys(S.applyErr).length){renderApply();const first=Object.keys(S.applyErr)[0];document.getElementById('fi-'+first)?.scrollIntoView({block:'center'});return}
+  if(isPdf()){makePdf(secs);return}
   const keys=Object.keys(S.files).filter(k=>S.files[k].length);
   const total=keys.reduce((a,k)=>a+S.files[k].reduce((x,f)=>x+f.size,0),0);
   if(total>MAX_TOTAL){toast('첨부 파일 합계가 25MB를 넘습니다. 파일 크기를 줄여 주세요.');return}
@@ -395,29 +424,34 @@ function annualUi(){
 
 function renderApply(){
   const el=$('#view-apply');const p=S.program;if(!p)return;
+  if(S.stage==='check'&&!S.submitted){renderCheck();return}
+  if(S.stage==='done'&&!S.submitted){renderPdfDone();return}
   if(S.submitted){el.innerHTML=`<div class="panel done"><h2 style="font-size:20px">신청이 접수되었습니다</h2><div class="no">${esc(S.submitted)}</div>
     <p class="muted" style="margin:0">접수번호를 적어 두세요. 문의할 때 필요합니다.</p>
     <div class="row" style="justify-content:center"><button class="btn" id="a-again">새 신청 작성</button></div></div>`;
     $('#a-again').onclick=()=>{S.submitted=null;S.form={};S.files={};renderApply()};return}
-  const secs=p.sections;
+  const secs=flowSecs();
   const period=(p.start||p.end)?`모집 기간 ${esc(p.start||'')} ~ ${esc(p.end||'')}${p.endTime?' '+esc(p.endTime)+'까지':''}`:'';
   el.innerHTML=`<form class="form" id="a-form" novalidate>
    <div class="panel stack" style="gap:8px">
+     ${flowSteps('신청서 작성')}
      <span class="pill acc" style="justify-self:start">${p.module==='loan'?'공통 항목 + 모듈 2 여신':'공통 항목 + 모듈 1 여신 외'}</span>
      <h2 style="font-size:22px">${esc(p.name)} 신청서</h2>
      ${period?`<p class="muted" style="margin:0">${period}</p>`:''}
      ${p.notice?`<p style="margin:0;white-space:pre-line">${esc(p.notice)}</p>`:''}
      ${S.restored?'<div class="notice" style="font-size:13px">작성 중이던 내용을 불러왔습니다. 첨부 파일과 생년월일은 다시 넣어 주세요. <button type="button" class="btn sm" id="a-clear">지우고 새로 쓰기</button></div>':''}
-     <p class="help" style="margin:0"><span class="req">*</span> 표시는 필수 항목입니다. 파일은 PDF·사진·한글·워드·엑셀, 한 개 10MB 이하(합계 25MB)로 올려 주세요.</p>
+     <p class="help" style="margin:0"><span class="req">*</span> 표시는 필수 항목입니다. ${isPdf()?'첨부 서류는 신청서 PDF를 저장한 뒤 신청 페이지에서 올립니다.':'파일은 PDF·사진·한글·워드·엑셀, 한 개 10MB 이하(합계 25MB)로 올려 주세요.'}</p>
      ${p.demo?'<div class="notice warn" style="font-size:13px">시연용 접수입니다. 실제 개인정보·서류는 넣지 말고 예시 값으로만 시험해 주세요.</div><div class="row"><button type="button" class="btn sm" id="a-sample">예시 값 채우기(시연용)</button></div>':''}
-     <p class="help" style="margin:0">입력한 정보와 서류는 사업 심사 목적으로만 쓰이며 담당자만 볼 수 있습니다.</p>
+     <p class="help" style="margin:0">${isPdf()?'입력한 내용은 서버에 저장되지 않고 이 화면에서 신청서 PDF로만 만들어집니다.':'입력한 정보와 서류는 사업 심사 목적으로만 쓰이며 담당자만 볼 수 있습니다.'}</p>
+     ${flowHead()}
    </div>
    ${p.hasCode?`<div class="panel fsec"><div class="fitem${S.applyErr.__code?' invalid':''}" id="fi-__code"><h4>신청 코드<span class="req">*</span></h4><span class="help">공고문에 적힌 신청 코드를 넣어 주세요.</span>
      <div class="field"><input type="text" id="a-code" value="${esc(S.code||'')}" autocomplete="off" aria-label="신청 코드"></div>${S.applyErr.__code?`<span class="err">${esc(S.applyErr.__code)}</span>`:''}</div></div>`:''}
    <div class="hp" aria-hidden="true"><label>웹사이트<input type="text" id="a-hp" tabindex="-1" autocomplete="off"></label></div>
    ${secs.map(s=>`<div class="panel fsec"><div class="sechead"><span class="code">${esc(s.sec)}</span><h3>${esc(s.title)}</h3></div>${s.items.map(fItem).join('')}</div>`).join('')}
+   ${docsPanel()}
    ${Object.keys(S.applyErr).length?`<div class="notice bad">입력하지 않은 필수 항목이 ${Object.keys(S.applyErr).length}개 있습니다. 빨간 줄이 표시된 항목을 확인해 주세요.</div>`:''}
-   <div class="row" style="justify-content:flex-end"><span class="help" id="a-state"></span><button type="submit" class="btn primary" id="a-submit">신청서 제출</button></div>
+   <div class="row" style="justify-content:flex-end"><span class="help" id="a-state"></span><button type="submit" class="btn primary" id="a-submit">${isPdf()?'신청서 PDF 저장':'신청서 제출'}</button></div>
   </form>`;
   bindApply(secs);
 }
@@ -497,7 +531,7 @@ function bindApply(secs){
   const cd=$('#a-code');if(cd)cd.oninput=e=>{S.code=e.target.value;if(S.applyErr.__code){delete S.applyErr.__code;const n=$('#fi-__code');n.classList.remove('invalid');n.querySelector('.err')?.remove()}};
   const sb=$('#a-sample');if(sb)sb.onclick=()=>{fillSample(secs);renderApply();toast('예시 값을 채웠습니다. 파일은 직접 골라 주세요.')};
   f.addEventListener('submit',e=>{e.preventDefault();submitApply(secs)});
-  bizUi();
+  bizUi();bindFlow();
 }
 function validate(secs){
   const errs={};
@@ -535,6 +569,135 @@ function fillSample(secs){
 }
 
 /* ---------- 접수함 ---------- */
+
+const CHECK_PH='한 줄에 하나: 질문 | 통과 답(예/아니오) | 통과하지 못할 때 안내\n유형: 온라인형, 점포형  (유형이 있을 때만)\n[점포형] 유형별 질문은 앞에 [유형] 표시';
+const CHECK_EX=['유형: 온라인형, 점포형',
+ '개인사업자입니까? | 예 | 개인사업자만 신청 가능',
+ '개업한 지 6개월 이상 되었습니까? | 예 | 개업 6개월 이상만 신청 가능',
+ '현재 영업 중입니까? | 예 | 휴업·폐업 사업자는 신청 불가',
+ '[온라인형] 업종이 전자상거래 또는 통신판매업입니까? | 예 | 온라인형은 전자상거래·통신판매업만 신청 가능',
+ '[온라인형] 연 소득이 6,000만 원 이하입니까? | 예 | 온라인형은 연 소득 6,000만 원 이하만 신청 가능',
+ '[점포형] 고정 사업장(점포)이 있습니까? | 예 | 점포형은 고정 사업장이 있어야 신청 가능',
+ '[점포형] 직전 연도 매출이 1억 400만 원 미만입니까? | 예 | 점포형은 직전 연도 매출 1억 400만 원 미만만 신청 가능',
+ '2024·2025년에 이 사업에 선정된 적이 있습니까? | 아니오 | 이전 선정 사업자는 신청 불가',
+ '파산면책 후 3년이 지나지 않았습니까? | 아니오 | 파산면책 3년 미경과 시 신청 불가',
+ '개인회생·신용회복 중이거나 끝난 지 1년이 지나지 않았습니까? | 아니오 | 개인회생·신용회복 1년 미경과 시 신청 불가'].join('\n');
+function parseCheck(txt){const out={types:[],qs:[]};String(txt||'').split('\n').map(s=>s.trim()).filter(s=>s&&!s.startsWith('#')).forEach(line=>{
+  const tm=line.match(/^유형\s*[:：]\s*(.+)$/);if(tm){out.types=tm[1].split(/[,，\x2F]/).map(s=>s.trim()).filter(Boolean);return}
+  let type='';const pm=line.match(/^\[([^\]]+)\]\s*(.*)$/);if(pm){type=pm[1].trim();line=pm[2]}
+  const [q,pass,guide]=line.split('|').map(s=>(s||'').trim());if(!q)return;
+  out.qs.push({q,pass:/^(아니오|아니요|no|n)$/i.test(pass||'')?'아니오':'예',guide:guide||'',type})});return out}
+function checkSum(txt){const c=parseCheck(txt);if(!c.qs.length)return '비우면 자가점검 없이 바로 신청서 작성';
+  const bad=c.qs.filter(q=>q.type&&!c.types.includes(q.type)).length;
+  return `문항 ${c.qs.length}개${c.types.length?' · 유형 '+c.types.join(', '):''}${bad?` · 유형 이름이 맞지 않는 문항 ${bad}개`:''}`}
+
+/* ---------- 신청 방식·자가점검·PDF ---------- */
+const FL=()=>(S.program&&S.program.flow)||{};
+const isPdf=()=>FL().mode==='pdf';
+const CK=()=>parseCheck(FL().check);
+const hasCheck=()=>CK().qs.length>0;
+function checkEval(){const c=CK();const vis=c.qs.filter(q=>!q.type||q.type===S.check.type);
+  const answered=(!c.types.length||!!S.check.type)&&vis.every(q=>S.check.ans[q.q]);
+  const fails=vis.filter(q=>S.check.ans[q.q]&&S.check.ans[q.q]!==q.pass);
+  return {c,vis,answered,fails,pass:answered&&!fails.length}}
+function flowSecs(){const secs=S.program.sections;if(!isPdf())return secs;
+  return secs.map(s=>({...s,items:s.items.map(it=>({...it,fields:it.fields.filter(f=>f.t!=='file')})).filter(it=>it.fields.length)})).filter(s=>s.items.length)}
+function flowDocs(){const t=S.check.type;const lines=String(FL().docs||'').split('\n').map(s=>s.trim()).filter(Boolean);
+  if(lines.length)return lines.map(l=>{const m=l.match(/^\[([^\]]+)\]\s*(.*)$/);return m?{type:m[1].trim(),text:m[2]}:{type:'',text:l}})
+    .filter(x=>!x.type||!t||x.type===t).map(x=>x.type&&!t?'['+x.type+'] '+x.text:x.text);
+  const out=[];S.program.sections.forEach(s=>s.items.forEach(it=>it.fields.filter(f=>f.t==='file').forEach(f=>out.push(it.label===f.label?it.label:it.label+' · '+f.label))));return out}
+function initFlow(){try{S.shared=localStorage.getItem('ssb-shared')==='1'}catch(e){}
+  if(S.shared){clearDraft();S.sid=newSid()}else loadDraft();
+  S.stage=hasCheck()&&!checkEval().pass?'check':'form'}
+function flowSteps(cur){const st=[];if(hasCheck())st.push('자가점검');st.push('신청서 작성');if(isPdf())st.push('PDF 저장','신청 페이지 제출');
+  if(st.length<2)return '';const on=[].concat(cur);return `<ol class="steps">${st.map((x,i)=>`<li class="${on.includes(x)?'on':''}">${i+1}. ${x}</li>`).join('')}</ol>`}
+function draftTools(){return `<div class="dtools"><button type="button" class="btn sm" id="dr-save">작성 중 파일 내려받기</button><label class="btn sm" for="dr-load" style="cursor:pointer">작성 중 파일 불러오기</label><input type="file" id="dr-load" accept=".json,application/json" hidden>
+  <label class="switch"><input type="checkbox" id="dr-shared"${S.shared?' checked':''}>공용 PC 사용</label></div>
+  <span class="help">${S.shared?'공용 PC 사용 중: 작성 내용을 이 브라우저에 남기지 않습니다. 중간에 멈출 때는 작성 중 파일을 내려받아 두세요.':'작성 내용은 이 브라우저에 7일 동안 자동 저장됩니다(첨부 파일·생년월일 제외). 다른 기기에서 이어 쓰려면 작성 중 파일을 내려받아 두세요.'}</span>`}
+function flowHead(){return `${hasCheck()?`<div class="notice ok" style="font-size:13px">자가점검 통과${S.check.type?' · '+esc(S.check.type):''} <button type="button" class="btn sm" id="ck-redo">자가점검 다시 하기</button></div>`:''}${draftTools()}`}
+function docsPanel(){if(!isPdf())return '';const d=flowDocs();return d.length?`<div class="panel stack" style="gap:6px"><h3 style="font-size:16px">신청 페이지에서 첨부할 서류</h3><ul class="doclist">${d.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><span class="help">신청서 PDF를 저장한 뒤 신청 페이지에서 함께 첨부합니다.</span></div>`:''}
+function bindFlow(){
+  const sv=$('#dr-save');if(sv)sv.onclick=draftDownload;
+  const ld=$('#dr-load');if(ld)ld.onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)draftUpload(f)};
+  const sh=$('#dr-shared');if(sh)sh.onchange=e=>{S.shared=e.target.checked;try{if(S.shared){localStorage.setItem('ssb-shared','1');clearDraft()}else localStorage.removeItem('ssb-shared')}catch(x){}renderApply();if(!S.shared)saveDraft()};
+  const rd=$('#ck-redo');if(rd)rd.onclick=()=>{S.stage='check';renderApply();window.scrollTo(0,0)};
+}
+function stamp(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`}
+function fname(s){return String(s||'').replace(/[\\/:*?"<>|\s]+/g,'_').slice(0,40)}
+function saveBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
+function draftDownload(){const o={app:'ssb-apply-draft',v:1,pid:S.program.id,name:S.program.name,at:Date.now(),form:stripDraft(S.form),code:S.code||'',check:S.check};
+  saveBlob(new Blob([JSON.stringify(o)],{type:'application/json'}),`apply-draft_${stamp()}.json`);
+  toast('작성 중 파일을 내려받았습니다. 첨부 파일·생년월일은 들어 있지 않습니다.')}
+async function draftUpload(file){try{
+  if(file.size>2*1024*1024)throw new Error('작성 중 파일이 아닙니다.');
+  let o;try{o=JSON.parse(await file.text())}catch(e){throw new Error('작성 중 파일이 아닙니다.')}
+  if(!o||o.app!=='ssb-apply-draft'||typeof o.form!=='object')throw new Error('작성 중 파일이 아닙니다.');
+  if(o.pid!==S.program.id)throw new Error('다른 사업('+String(o.name||o.pid).slice(0,40)+')의 작성 중 파일입니다.');
+  if(Object.keys(S.form).length&&!confirm('지금 작성 중인 내용을 불러온 파일 내용으로 바꿀까요?'))return;
+  S.form=o.form||{};S.code=String(o.code||'');S.check=(o.check&&typeof o.check.ans==='object')?{type:String(o.check.type||''),ans:o.check.ans}:{type:'',ans:{}};
+  S.files={};S.applyErr={};S.restored=true;S.biz=null;
+  S.stage=hasCheck()&&!checkEval().pass?'check':'form';renderApply();saveDraft();window.scrollTo(0,0);toast('작성 중 파일을 불러왔습니다.')}
+ catch(e){toast(e.message||'파일을 읽지 못했습니다.')}}
+function renderCheck(){const el=$('#view-apply');const p=S.program;const r=checkEval();const c=r.c;
+  const bad=q=>S.check.ans[q.q]&&S.check.ans[q.q]!==q.pass;
+  el.innerHTML=`<div class="stack">
+  <div class="panel stack" style="gap:8px">${flowSteps('자가점검')}<h2 style="font-size:22px">${esc(p.name)} 자가점검</h2>
+   ${p.notice?`<p style="margin:0;white-space:pre-line">${esc(p.notice)}</p>`:''}
+   <p class="help" style="margin:0">신청 전에 대상인지 확인합니다. 모든 문항에 답하면 결과가 나옵니다.</p></div>
+  <div class="panel fsec" id="ck-form">
+   ${c.types.length?`<div class="fitem"><h4>신청 유형<span class="req">*</span></h4><div class="choices" role="radiogroup" aria-label="신청 유형">${c.types.map(t=>`<label><input type="radio" name="ck-type" value="${esc(t)}"${S.check.type===t?' checked':''}>${esc(t)}</label>`).join('')}</div></div>`:''}
+   ${r.vis.map((q,i)=>`<div class="fitem${bad(q)?' invalid':''}"><h4>${i+1}. ${esc(q.q)}</h4><div class="choices" role="radiogroup" aria-label="${esc(q.q)}">${['예','아니오'].map(a=>`<label><input type="radio" name="ck-${i}" data-q="${esc(q.q)}" value="${a}"${S.check.ans[q.q]===a?' checked':''}>${a}</label>`).join('')}</div>${bad(q)&&q.guide?`<span class="err">${esc(q.guide)}</span>`:''}</div>`).join('')}
+  </div>
+  ${r.answered?(r.pass?`<div class="panel stack"><div class="notice ok">신청 대상입니다${S.check.type?' ('+esc(S.check.type)+')':''}.</div><div class="row" style="justify-content:flex-end"><button class="btn primary" id="ck-go">신청서 작성 →</button></div></div>`
+     :`<div class="panel stack"><div class="notice bad">신청 대상이 아닙니다.<ul style="margin:6px 0 0;padding-left:18px">${r.fails.map(q=>`<li>${esc(q.guide||q.q)}</li>`).join('')}</ul></div><p class="help" style="margin:0">답을 잘못 고른 경우 다시 고르면 결과가 바뀝니다.</p></div>`)
+   :`<p class="help" style="margin:0 4px">남은 문항 ${(c.types.length&&!S.check.type?1:0)+r.vis.filter(q=>!S.check.ans[q.q]).length}개</p>`}
+  <div class="panel stack" style="gap:6px">${draftTools()}</div>
+  </div>`;
+  el.querySelectorAll('input[name=ck-type]').forEach(x=>x.onchange=e=>{S.check.type=e.target.value;renderCheck()});
+  el.querySelectorAll('input[data-q]').forEach(x=>x.onchange=e=>{S.check.ans[e.target.dataset.q]=e.target.value;renderCheck()});
+  const g=$('#ck-go');if(g)g.onclick=()=>{S.stage='form';renderApply();window.scrollTo(0,0)};
+  bindFlow()}
+function pv(f,v){if(v==null||v===''||(Array.isArray(v)&&!v.length))return '';
+  switch(f.t){case 'number':return esc(won(v))+(f.unit?' '+esc(f.unit):'');
+   case 'checks':case 'consent':return esc([].concat(v).join(', '));
+   case 'textarea':return `<div class="pre">${esc(v)}</div>`;
+   case 'scale4':return (f.stmts||[]).map((s,i)=>`${esc(s)}: ${v[i]!=null?esc(String(v[i])):'-'}`).join('<br>');
+   case 'rows':{const rows=[].concat(v).filter(r=>r&&Object.values(r).some(x=>x!==''&&x!=null));if(!rows.length)return '';
+     return `<table class="in"><thead><tr>${f.cols.map(c=>`<th>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${f.cols.map(c=>`<td>${c.t==='number'?esc(won(r[c.k])):esc(r[c.k]??'')}</td>`).join('')}</tr>`).join('')}</tbody></table>`}
+   default:return esc(String(v))}}
+function pdfHtml(secs){const p=S.program;const r=checkEval();const d=new Date();const ds=`${d.getFullYear()}. ${d.getMonth()+1}. ${d.getDate()}.`;
+  const row=it=>{const fs=it.fields;const cell=fs.length===1?pv(fs[0],val(it.key,fs[0].k))
+     :fs.map(f=>{const x=pv(f,val(it.key,f.k));if(!x)return '';return f.t==='rows'?`<div class="fl">${esc(f.label)}</div>${x}`:`<div><span class="fl">${esc(f.label)}</span>${x}</div>`}).join('');
+    return `<tr><th>${esc(it.label)}</th><td>${cell}</td></tr>`};
+  return `${(p.demo||S.isSample)?'<div class="wm">예시 자료(가상 정보) · 실제 신청에 사용 불가</div>':''}
+  <h1>${esc(p.name)} 신청서</h1><div class="meta">작성일 ${ds}</div>
+  ${hasCheck()?`<h2>자가점검 결과</h2><table><tbody>${r.c.types.length?`<tr><th>신청 유형</th><td>${esc(S.check.type)}</td></tr>`:''}${r.vis.map(q=>`<tr><th>${esc(q.q)}</th><td>${esc(S.check.ans[q.q]||'')}</td></tr>`).join('')}</tbody></table>`:''}
+  ${secs.map(s=>`<h2>${esc(s.title)}</h2><table><tbody>${s.items.map(row).join('')}</tbody></table>`).join('')}`}
+function makePdf(secs){$('#print-area').innerHTML=pdfHtml(secs);
+  const t0=document.title,nm=String(val('biz','name')||'').trim();
+  document.title=`신청서_${fname(S.program.name)}${nm?'_'+fname(nm):''}_${stamp().slice(0,8)}`;
+  const back=()=>{document.title=t0;window.removeEventListener('afterprint',back)};window.addEventListener('afterprint',back);
+  S.stage='done';renderApply();window.scrollTo(0,0);
+  setTimeout(()=>{try{window.print()}catch(e){toast('인쇄 창을 열지 못했습니다. 브라우저 메뉴의 인쇄 → PDF로 저장을 이용해 주세요.')}},250)}
+function renderPdfDone(){const el=$('#view-apply');const p=S.program;const d=flowDocs();const url=FL().extUrl||'';
+  el.innerHTML=`<div class="stack">
+   <div class="panel stack" style="gap:8px">${flowSteps(['PDF 저장','신청 페이지 제출'])}<h2 style="font-size:22px">${esc(p.name)} 신청서 PDF 저장</h2>
+    <p style="margin:0">인쇄 창에서 대상(프린터)을 <b>PDF로 저장</b>으로 골라 저장해 주세요. 휴대폰은 인쇄 → 공유·저장 메뉴에서 PDF로 저장합니다.</p>
+    <div class="row"><button type="button" class="btn" id="pd-again">PDF 다시 저장</button><button type="button" class="btn ghost" id="pd-edit">신청서 수정</button></div></div>
+   <div class="panel stack" style="gap:8px"><h3 style="font-size:18px">신청 페이지 제출</h3>
+    <ol class="howto"><li>[신청 페이지 열기]로 이동</li><li>회원가입 또는 로그인</li><li>기본 정보 입력</li><li>저장한 신청서 PDF와 아래 서류 첨부</li><li>제출</li></ol>
+    ${d.length?`<div class="stack" style="gap:4px"><b style="font-size:14px">첨부 서류</b><ul class="doclist">${d.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}
+    ${url?`<div><a class="btn primary" style="text-decoration:none" id="pd-go" href="${esc(url)}" target="_blank" rel="noopener">신청 페이지 열기 →</a></div>`:''}
+   </div>
+   <div class="panel stack" style="gap:6px">${draftTools()}
+    ${S.shared?'':'<div class="row"><button type="button" class="btn sm" id="pd-clear">이 브라우저에서 작성 내용 지우기</button></div>'}</div>
+  </div>`;
+  $('#pd-again').onclick=()=>makePdf(flowSecs());
+  $('#pd-edit').onclick=()=>{S.stage='form';renderApply();window.scrollTo(0,0)};
+  const cl=$('#pd-clear');if(cl)cl.onclick=()=>{if(!confirm('이 브라우저에 저장된 작성 내용을 지울까요? 저장한 PDF는 그대로 남습니다.'))return;
+    clearDraft();S.form={};S.code='';S.check={type:'',ans:{}};S.files={};S.restored=false;S.biz=null;S.sid=newSid();S.stage=hasCheck()?'check':'form';renderApply();window.scrollTo(0,0);toast('작성 내용을 지웠습니다.')};
+  bindFlow()}
+
 window.addEventListener('beforeunload',e=>{if(!S.submitted&&Object.keys(S.form).length){e.preventDefault();e.returnValue=''}});
 boot();
 </script>
